@@ -80,6 +80,17 @@ Il passe désormais deuxième, à 0,67.
 disparaître le critère sans un mot. Une tolérance nulle ou négative est
 refusée.
 
+**Le terrain de l'annonce** se compare à la parcelle cadastrale du
+diagnostic : le DPE ne le connaît pas, le cadastre si — pour 92 % des
+diagnostics de Mimizan. C'est un chiffre que presque toute annonce de
+maison donne, et il sépare bien : sur Mimizan, 125 m² habitables ramènent
+68 logements, avec un terrain de 900 m² il en reste 10. Sa tolérance est
+**relative**, 10 % par défaut — une annonce arrondit 905 m² à « environ
+900 », 4 870 à « près de 5 000 ». Un terrain fait de deux parcelles (la
+maison sur l'une, le jardin sur l'autre) paraît plus petit : le bien reste
+classé, plus bas. Le cadastre étant nécessaire, l'identification le
+télécharge avec les diagnostics, comme la carte.
+
 ### Ce que fait le cadastre (F3)
 
 Le croisement que demande le CDC — **une parcelle qui porte à la fois un

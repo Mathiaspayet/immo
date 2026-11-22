@@ -30,8 +30,9 @@ const LIBELLES = {
 };
 
 // La carte d'exploration a besoin du parcellaire et des ventes, qui
-// arrivent ensemble : un second téléchargement, déclenché pour elle seule.
-const BESOIN = { carte: "cadastre" };
+// arrivent ensemble : un second téléchargement. L'identification aussi :
+// le terrain d'une annonce se compare à la parcelle du diagnostic.
+const BESOIN = { carte: "cadastre", identifier: "cadastre" };
 
 const QUESTIONS = {
   identifier: "Identifier un bien de quelle commune&nbsp;?",

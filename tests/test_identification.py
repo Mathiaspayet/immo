@@ -256,3 +256,94 @@ def test_une_demande_mal_formee_repond_400_pas_500(quartier, corps):
                               headers={"Content-Type": "application/json"})
     assert reponse.status_code == 400, reponse.text
     assert reponse.json()["detail"]
+
+
+# ---------------------------------------------------------------------
+#  Le terrain : la parcelle du diagnostic
+# ---------------------------------------------------------------------
+
+def _parcelle(identifiant, contenance, retiree=False):
+    from app.base.connexion import transaction
+    with transaction() as conn:
+        conn.execute(
+            "INSERT INTO parcelle (id, code_insee, section, numero, contenance_m2, importe_le,"
+            " retiree_le) VALUES (?, '40184', 'AB', ?, ?, '2026-11-01T07:00:00', ?)",
+            (identifiant, identifiant[-4:], contenance, "2026-11-02" if retiree else None))
+
+
+@pytest.fixture()
+def rue_des_ecoles(base):
+    """Trois maisons de meme surface ; seule la bonne a le bon terrain."""
+    _parcelle("40184000AB0195", 905.0)
+    _parcelle("40184000AB0200", 450.0)
+    _parcelle("40184000AB0300", 2400.0)
+    inserer_dpe(n_dpe="LE_BON", adresse="18 Rue des Ecoles", surface_habitable=122.2,
+                parcelle_id="40184000AB0195")
+    inserer_dpe(n_dpe="PETIT", adresse="3 Rue des Pins", surface_habitable=124.0,
+                parcelle_id="40184000AB0200")
+    inserer_dpe(n_dpe="GRAND", adresse="9 Allée des Chênes", surface_habitable=125.0,
+                parcelle_id="40184000AB0300")
+    inserer_dpe(n_dpe="SANS_PARCELLE", adresse="Rue des Ecoles", surface_habitable=125.0)
+
+
+def test_le_terrain_departage_des_maisons_de_meme_surface(rue_des_ecoles):
+    """Mesure sur Mimizan : 125 m² seuls ramenent 68 logements, avec un
+    terrain de 900 m² il en reste 10."""
+    seule = identification.identifier({"surface": 125}, tolerances=TOLERANCES)
+    avec = identification.identifier({"surface": 125, "terrain": 900}, tolerances=TOLERANCES)
+
+    assert seule["entonnoir"][-1]["cumules"] == 4
+    assert avec["entonnoir"][-1]["cumules"] == 1
+    assert avec["resultats"][0]["n_dpe"] == "LE_BON"
+    assert avec["resultats"][0]["terrain_m2"] == 905.0
+
+
+def test_la_tolerance_du_terrain_est_un_pourcentage(rue_des_ecoles):
+    """900 annonces pour 905 : a l'interieur. 10 % de 900, c'est 90 m²."""
+    resultat = identification.identifier({"terrain": 900}, tolerances=TOLERANCES)
+    etape = resultat["entonnoir"][0]
+    assert etape["tolerance_pct"] == 10.0 and etape["tolerance"] == pytest.approx(90.0)
+    assert resultat["tolerances"]["terrain"] == 10.0
+    par_numero = {l["n_dpe"]: l for l in resultat["resultats"]}
+    assert par_numero["LE_BON"]["ecarts"]["terrain"] == pytest.approx(5 / 90, abs=0.001)
+
+    # « 1 050 m² » pour 905 : hors des 10 % (945 au moins), dedans a 15 %.
+    assert identification.identifier({"terrain": 1050})["entonnoir"][0]["cumules"] == 0
+    assert identification.identifier(
+        {"terrain": 1050}, tolerances={"terrain": 15})["entonnoir"][0]["cumules"] == 1
+
+
+def test_un_diagnostic_sans_parcelle_reste_classe(rue_des_ecoles):
+    """Le terrain absent compte pour une tolerance, comme tout critere."""
+    resultat = identification.identifier({"surface": 125, "terrain": 900}, tolerances=TOLERANCES)
+    par_numero = {l["n_dpe"]: l for l in resultat["resultats"]}
+    assert "SANS_PARCELLE" in par_numero
+    assert par_numero["SANS_PARCELLE"]["ecarts"]["terrain"] is None
+    assert resultat["entonnoir"][-1]["renseignes"] == 3
+
+
+def test_une_parcelle_retiree_ne_donne_plus_de_terrain(base):
+    _parcelle("40184000AB0180", 1090.0, retiree=True)
+    inserer_dpe(n_dpe="X", surface_habitable=160.0, parcelle_id="40184000AB0180")
+    resultat = identification.identifier({"terrain": 1090})
+    assert resultat["resultats"] == [] or resultat["resultats"][0]["terrain_m2"] is None
+
+
+@pytest.mark.parametrize("criteres, tolerances, extrait", [
+    ({"terrain": 0}, None, "supérieure à zéro"),
+    ({"terrain": "neuf cents"}, None, "Terrain : un nombre"),
+    ({"terrain": 900}, {"terrain": 0}, "tolérance sur le terrain"),
+])
+def test_un_terrain_mal_saisi_est_refuse(rue_des_ecoles, criteres, tolerances, extrait):
+    with pytest.raises(ValueError, match=extrait):
+        identification.identifier(criteres, tolerances=tolerances)
+
+
+def test_les_filtres_restent_justes_avec_la_jointure(base):
+    """La jointure au cadastre rend des noms de colonnes ambigus — code
+    INSEE, position : chaque filtre doit viser le diagnostic."""
+    _parcelle("40184000AB0195", 905.0)
+    inserer_dpe(n_dpe="ICI", code_insee="40184", parcelle_id="40184000AB0195")
+    inserer_dpe(n_dpe="AILLEURS", code_insee="31282")
+    resultat = identification.identifier({"surface": 120}, filtres={"code_insee": "40184"})
+    assert [l["n_dpe"] for l in resultat["resultats"]] == ["ICI"]

@@ -178,12 +178,19 @@
         <h3>Si l'annonce les donne</h3>
         <p class="explication">
           Facultatifs, chacun séparément. Chaque chiffre ajouté resserre
-          l'entonnoir&nbsp;; aucun n'est nécessaire.
+          l'entonnoir&nbsp;; aucun n'est nécessaire. Le terrain se compare à
+          la parcelle cadastrale du diagnostic&nbsp;: sur Mimizan, la surface
+          seule ramène 68 logements, avec le terrain 10. Un terrain fait de
+          deux parcelles y paraît plus petit — le bien reste classé, plus bas.
         </p>
         <div class="grille-champs">
           <div class="champ">
             <label for="i-surface">Surface habitable (m²)</label>
             <input type="text" inputmode="decimal" id="i-surface" class="donnee" placeholder="144">
+          </div>
+          <div class="champ">
+            <label for="i-terrain">Terrain (m²)</label>
+            <input type="text" inputmode="decimal" id="i-terrain" class="donnee" placeholder="900">
           </div>
           <div class="champ">
             <label for="i-conso-ef">Énergie finale (kWh/m²)</label>
@@ -233,6 +240,10 @@
           <div class="champ">
             <label for="i-tol-ges">± GES</label>
             <input type="text" inputmode="decimal" id="i-tol-ges" class="donnee">
+          </div>
+          <div class="champ">
+            <label for="i-tol-terrain">± terrain (%)</label>
+            <input type="text" inputmode="decimal" id="i-tol-terrain" class="donnee" placeholder="10">
           </div>
         </div>
 

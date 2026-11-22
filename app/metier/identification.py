@@ -39,7 +39,23 @@ CRITERES_NUMERIQUES = [
     ("conso_ep", "conso_ep_m2", "conso", "kWh/m² ép.", "énergie primaire"),
     ("conso_ef", "conso_ef_m2", "conso", "kWh/m² éf.", "énergie finale"),
     ("ges", "ges_m2", "ges", "kgCO₂/m²", "émissions GES"),
+    ("terrain", "terrain_m2", "terrain", "m²", "terrain"),
 ]
+
+# Le TERRAIN de l'annonce se compare a la parcelle cadastrale ou se trouve
+# le diagnostic. Presque toute annonce de maison le donne, et il separe
+# bien : le diagnostic, lui, ne le connait pas — c'est le cadastre qui le
+# dit.
+#
+# Sa tolerance est RELATIVE, en pourcentage : une annonce arrondit un
+# terrain de 905 m² a « environ 900 », un de 4 870 a « pres de 5 000 ».
+# Une marge fixe serait trop large pour l'un ou trop etroite pour l'autre.
+# 10 % couvre l'arrondi a la centaine des terrains courants.
+#
+# Ce que la parcelle ne dit pas : un terrain fait de deux parcelles — la
+# maison sur l'une, le jardin sur l'autre — y parait plus petit. Le
+# classement n'eliminant personne, le bien reste dans la liste, plus bas.
+TOLERANCE_TERRAIN_PCT = 10.0
 
 CRITERES_ETIQUETTES = [
     ("etiquette_dpe", "etiquette_dpe", "classe énergie"),
@@ -60,7 +76,8 @@ CRITERES_ETIQUETTES = [
 # lui ; lui-meme reste devant un logement renseigne mais hors tolerance.
 ECART_SI_ABSENT = 1.0
 
-LIBELLES_TOLERANCES = {"surface": "la surface", "conso": "la consommation", "ges": "le GES"}
+LIBELLES_TOLERANCES = {"surface": "la surface", "conso": "la consommation", "ges": "le GES",
+                       "terrain": "le terrain"}
 
 
 def _candidats(filtres):
@@ -69,27 +86,32 @@ def _candidats(filtres):
     # Voir metier/veille.py : le code INSEE prime sur le nom, qui varie
     # d'une base ADEME a l'autre.
     if filtres.get("code_insee"):
-        clauses.append("code_insee = ?")
+        clauses.append("d.code_insee = ?")
         parametres.append(str(filtres["code_insee"]))
     elif filtres.get("commune"):
-        clauses.append("lower(commune) LIKE ?")
+        clauses.append("lower(d.commune) LIKE ?")
         parametres.append(f"%{str(filtres['commune']).lower()}%")
     if filtres.get("code_postal"):
-        clauses.append("code_postal = ?")
+        clauses.append("d.code_postal = ?")
         parametres.append(str(filtres["code_postal"]))
     # Comme l'ecran Veille : un type absent, ou le « Logement » de la base
     # d'avant juillet 2021 — qui ne distingue pas maison et appartement —,
     # n'ecarte pas le bien. Le filtre strict faisait disparaitre le DPE de
     # 2019 qu'une annonce cite, contre le principe meme de ce module.
     if filtres.get("type_batiment"):
-        clauses.append("(lower(type_batiment) LIKE ? OR type_batiment IS NULL"
-                       " OR trim(type_batiment) = '' OR lower(trim(type_batiment)) = 'logement')")
+        clauses.append("(lower(d.type_batiment) LIKE ? OR d.type_batiment IS NULL"
+                       " OR trim(d.type_batiment) = '' OR lower(trim(d.type_batiment)) = 'logement')")
         parametres.append(f"%{str(filtres['type_batiment']).lower()}%")
     if filtres.get("jeu_de_donnees"):
-        clauses.append("jeu_de_donnees = ?")
+        clauses.append("d.jeu_de_donnees = ?")
         parametres.append(filtres["jeu_de_donnees"])
 
-    sql = (f"SELECT {', '.join(COLONNES)} FROM dpe"
+    # Le terrain : la contenance de la parcelle ou se trouve le diagnostic,
+    # telle que le cadastre la donne. Une parcelle retiree — divisee ou
+    # fusionnee depuis — ne la donne plus.
+    sql = (f"SELECT {', '.join('d.' + c for c in COLONNES)}, p.contenance_m2 AS terrain_m2"
+           " FROM dpe d LEFT JOIN parcelle p"
+           "   ON p.id = d.parcelle_carte AND p.retiree_le IS NULL"
            + (f" WHERE {' AND '.join(clauses)}" if clauses else ""))
     with connexion() as conn:
         return [dict(ligne) for ligne in conn.execute(sql, parametres)]
@@ -133,7 +155,7 @@ def identifier(criteres, tolerances=None, filtres=None, combien=40):
     # Un champ VIDE est ignore, c'est la regle. Un champ illisible ne l'est
     # pas : « 1O » pour 10 ferait disparaitre un critere sans rien dire, et
     # le classement paraitrait repondre a une question qu'on n'a pas posee.
-    actifs = []
+    actifs, pourcentages = [], {}
     for cle, colonne, cle_tolerance, unite, libelle in CRITERES_NUMERIQUES:
         brut = criteres.get(cle)
         if brut is None or str(brut).strip() == "":
@@ -143,10 +165,17 @@ def identifier(criteres, tolerances=None, filtres=None, combien=40):
             raise ValueError(f"{libelle.capitalize()} : un nombre est attendu, pas « {brut} ».")
         # Une tolerance nulle exigerait l'egalite au centieme ; negative,
         # elle rendait tous les ecarts negatifs et tout le monde conforme.
-        tolerance = _nombre(tolerances.get(cle_tolerance))
+        tolerance = _nombre(tolerances.get(cle_tolerance, TOLERANCE_TERRAIN_PCT
+                                           if cle_tolerance == "terrain" else None))
         if tolerance is None or tolerance <= 0:
             raise ValueError(f"La tolérance sur {LIBELLES_TOLERANCES[cle_tolerance]} "
                              "doit être un nombre supérieur à zéro.")
+        if cle_tolerance == "terrain":
+            # En pourcentage du terrain annonce : ramenee ici en m².
+            if attendu <= 0:
+                raise ValueError("Terrain : une surface supérieure à zéro est attendue.")
+            pourcentage, tolerance = tolerance, attendu * tolerance / 100
+            pourcentages[cle] = pourcentage
         actifs.append((cle, colonne, attendu, tolerance, unite, libelle))
 
     etiquettes_actives = []
@@ -171,6 +200,8 @@ def identifier(criteres, tolerances=None, filtres=None, combien=40):
             "libelle": libelle,
             "attendu": attendu,
             "tolerance": tolerance,
+            # Le terrain se tolere en pourcentage : c'est ainsi qu'on l'affiche.
+            "tolerance_pct": pourcentages.get(cle),
             "unite": unite,
             "seuls": len(seuls),
             "cumules": len(cumules),
@@ -241,8 +272,9 @@ def identifier(criteres, tolerances=None, filtres=None, combien=40):
         # l'entonnoir et le classement ont reellement utilise.
         "criteres": {**{cle: attendu for cle, _c, attendu, _t, _u, _l in actifs},
                      **{cle: attendue for cle, _c, attendue, _l in etiquettes_actives}},
-        "tolerances": {cle: _nombre(valeur) for cle, valeur in tolerances.items()
-                       if cle in LIBELLES_TOLERANCES},
+        "tolerances": {**{cle: _nombre(valeur) for cle, valeur in tolerances.items()
+                          if cle in LIBELLES_TOLERANCES},
+                       "terrain": _nombre(tolerances.get("terrain", TOLERANCE_TERRAIN_PCT))},
         "entonnoir": entonnoir,
         "examines": len(lignes),
         "classes": len(notes),

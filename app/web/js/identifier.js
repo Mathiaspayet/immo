@@ -22,6 +22,7 @@ import {
 // Les critères, tels qu'on les nomme à l'écran plutôt que dans la base.
 const NOMS_CRITERES = {
   surface: "surface", conso_ep: "énergie ép.", conso_ef: "énergie éf.", ges: "GES",
+  terrain: "terrain",
 };
 
 function lireFormulaire() {
@@ -45,6 +46,7 @@ function lireFormulaire() {
     illisibles,
     criteres: {
       surface: valeur("#i-surface"),
+      terrain: valeur("#i-terrain"),
       conso_ep: valeur("#i-conso-ep"),
       conso_ef: valeur("#i-conso-ef"),
       ges: valeur("#i-ges"),
@@ -55,6 +57,7 @@ function lireFormulaire() {
       surface: valeur("#i-tol-surface") ?? undefined,
       conso: valeur("#i-tol-conso") ?? undefined,
       ges: valeur("#i-tol-ges") ?? undefined,
+      terrain: valeur("#i-tol-terrain") ?? undefined,
     },
     filtres: {
       // La commune vient du parcours : on l'a choisie avant d'arriver ici.
@@ -79,8 +82,12 @@ function dessinerEntonnoir(reponse) {
     const part = examines
       ? Math.max(2, (Math.log1p(etape.cumules) / Math.log1p(examines)) * 100)
       : 0;
+    // Le terrain se tolère en pourcentage : c'est ce qu'on a saisi.
+    const marge = etape.tolerance_pct != null
+      ? `${nombreFr.format(etape.tolerance_pct)} %`
+      : nombreFr.format(etape.tolerance);
     const vise = etape.tolerance
-      ? `${nombreFr.format(etape.attendu)} ${etape.unite} ± ${nombreFr.format(etape.tolerance)}`
+      ? `${nombreFr.format(etape.attendu)} ${etape.unite} ± ${marge}`
       : echapper(etape.attendu);
     // Un critère que la base renseigne peu ne prouve pas grand-chose.
     const rare = etape.renseignes < examines / 2;
@@ -141,6 +148,7 @@ function gabaritCandidat(bien, rang) {
     <h3 class="adresse">${echapper(bien.adresse || "Adresse absente de la base")}</h3>
     <dl class="mesures">
       ${mesure("surface", bien.surface_habitable, "m²")}
+      ${mesure("terrain", bien.terrain_m2, "m²", entierFr)}
       <div><dt>classe</dt><dd>${etiquetteHtml(bien.etiquette_dpe)}</dd></div>
       <div><dt>classe GES</dt><dd>${etiquetteHtml(bien.etiquette_ges)}</dd></div>
       ${mesure("énergie ép.", bien.conso_ep_m2, "kWh/m²", entierFr)}
