@@ -158,13 +158,32 @@
       </p>
 
       <form id="formulaire-identification">
-        <h3>Les deux chiffres du DPE</h3>
-        <p class="explication">
+        <!-- Sans DPE, ce n'est plus un diagnostic qu'on cherche mais une
+             parcelle : les champs du DPE se retirent (data-avec-dpe), une
+             explication apparaît (data-sans-dpe). -->
+        <div class="champ case bascule-sans-dpe">
+          <input type="checkbox" id="i-sans-dpe">
+          <label for="i-sans-dpe">L'annonce ne donne pas de DPE — chercher par le
+            terrain et la surface</label>
+        </div>
+        <p class="explication" data-sans-dpe hidden>
+          On classe alors les <strong>parcelles</strong> de la commune, qu'elles
+          aient un diagnostic ou non. Le <strong>terrain compte double</strong>&nbsp;:
+          le cadastre le connaît exactement. La surface habitable, elle, n'est
+          connue que si la maison a été vendue ou diagnostiquée&nbsp;; sinon on
+          l'estime d'après l'emprise au sol des bâtiments, qui compte aussi
+          garages et auvents mais pas les étages — une estimation large. Donnez
+          le terrain tel que l'annonce l'écrit&nbsp;: «&nbsp;905&nbsp;» trouve
+          bien mieux qu'«&nbsp;environ 900&nbsp;».
+        </p>
+
+        <h3 data-avec-dpe>Les deux chiffres du DPE</h3>
+        <p class="explication" data-avec-dpe>
           Une annonce ne donne souvent que ceux-là. Ils suffisent&nbsp;: sur
           Mimizan, l'énergie primaire seule ramène 4 343 logements à 65, et le
           GES avec elle à 45.
         </p>
-        <div class="grille-champs">
+        <div class="grille-champs" data-avec-dpe>
           <div class="champ">
             <label for="i-conso-ep">Énergie primaire (kWh/m²)</label>
             <input type="text" inputmode="decimal" id="i-conso-ep" class="donnee" placeholder="216">
@@ -175,8 +194,9 @@
           </div>
         </div>
 
-        <h3>Si l'annonce les donne</h3>
-        <p class="explication">
+        <h3 data-avec-dpe>Si l'annonce les donne</h3>
+        <h3 data-sans-dpe hidden>Ce que l'annonce donne</h3>
+        <p class="explication" data-avec-dpe>
           Facultatifs, chacun séparément. Chaque chiffre ajouté resserre
           l'entonnoir&nbsp;; aucun n'est nécessaire. Le terrain se compare à
           la parcelle cadastrale du diagnostic&nbsp;: sur Mimizan, la surface
@@ -192,11 +212,11 @@
             <label for="i-terrain">Terrain (m²)</label>
             <input type="text" inputmode="decimal" id="i-terrain" class="donnee" placeholder="900">
           </div>
-          <div class="champ">
+          <div class="champ" data-avec-dpe>
             <label for="i-conso-ef">Énergie finale (kWh/m²)</label>
             <input type="text" inputmode="decimal" id="i-conso-ef" class="donnee" placeholder="158">
           </div>
-          <div class="champ">
+          <div class="champ" data-avec-dpe>
             <label for="i-etiquette-dpe">Classe énergie</label>
             <select id="i-etiquette-dpe">
               <option value="">indifférente</option>
@@ -204,7 +224,7 @@
               <option>E</option><option>F</option><option>G</option>
             </select>
           </div>
-          <div class="champ">
+          <div class="champ" data-avec-dpe>
             <label for="i-etiquette-ges">Classe GES</label>
             <select id="i-etiquette-ges">
               <option value="">indifférente</option>
@@ -219,9 +239,12 @@
           La tolérance dit de combien la base peut s'écarter de l'annonce.
           Les surfaces d'annonce étant souvent arrondies, la marge par défaut
           est un peu large. Laissez vide pour reprendre celle des réglages.
+          Celle du terrain suit la façon dont il est écrit&nbsp;: 10&nbsp;%
+          pour «&nbsp;900&nbsp;», un arrondi&nbsp;; 1,5&nbsp;% pour
+          «&nbsp;905&nbsp;», la contenance recopiée du cadastre.
         </p>
         <div class="grille-champs">
-          <div class="champ">
+          <div class="champ" data-avec-dpe>
             <label for="i-type">Type de bâtiment</label>
             <select id="i-type">
               <option value="">tous</option>
@@ -229,21 +252,21 @@
               <option value="appartement">appartement</option>
             </select>
           </div>
-          <div class="champ">
+          <div class="champ" data-avec-dpe>
             <label for="i-tol-surface">± surface (m²)</label>
             <input type="text" inputmode="decimal" id="i-tol-surface" class="donnee">
           </div>
-          <div class="champ">
+          <div class="champ" data-avec-dpe>
             <label for="i-tol-conso">± consommation</label>
             <input type="text" inputmode="decimal" id="i-tol-conso" class="donnee">
           </div>
-          <div class="champ">
+          <div class="champ" data-avec-dpe>
             <label for="i-tol-ges">± GES</label>
             <input type="text" inputmode="decimal" id="i-tol-ges" class="donnee">
           </div>
           <div class="champ">
             <label for="i-tol-terrain">± terrain (%)</label>
-            <input type="text" inputmode="decimal" id="i-tol-terrain" class="donnee" placeholder="10">
+            <input type="text" inputmode="decimal" id="i-tol-terrain" class="donnee" placeholder="auto">
           </div>
         </div>
 

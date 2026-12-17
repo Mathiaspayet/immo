@@ -89,7 +89,38 @@ maison donne, et il sépare bien : sur Mimizan, 125 m² habitables ramènent
 900 », 4 870 à « près de 5 000 ». Un terrain fait de deux parcelles (la
 maison sur l'une, le jardin sur l'autre) paraît plus petit : le bien reste
 classé, plus bas. Le cadastre étant nécessaire, l'identification le
-télécharge avec les diagnostics, comme la carte.
+télécharge avec les diagnostics, comme la carte. Sa marge suit la façon
+dont le chiffre est **écrit** : 10 % pour « 900 », un arrondi ; 1,5 % pour
+« 905 », la contenance recopiée du cadastre.
+
+#### Sans DPE
+
+Une case « L'annonce ne donne pas de DPE » retire les champs du DPE et
+classe non plus les diagnostics, mais les **parcelles** de la commune —
+qu'elles en aient un ou non. Il ne reste que le terrain et la surface
+habitable, qui ne se valent pas (mesures sur Mimizan) :
+
+- le **terrain** du cadastre est exact — égal à celui de la vente pour
+  451 ventes d'une seule parcelle sur 451 : il **compte double** ;
+- la **surface** n'est connue exactement que si la maison a été vendue
+  (DVF, à 8 % du diagnostic pour la moitié des ventes, marge 15 %) ou si un
+  diagnostic d'un seul logement est posé sur la parcelle (marge 10 %) ;
+- sinon on l'**estime** d'après l'emprise au sol des bâtiments, qui n'est
+  pas une surface habitable : garages et auvents y entrent, les étages
+  non. La surface habitable n'en fait en moyenne que 71 % (rapport mesuré
+  sur la commune même quand elle compte au moins 30 maisons
+  diagnostiquées), et s'en écarte de plus de 30 % une fois sur deux. Marge
+  30 %, et une **demi-tolérance d'incertitude** : une estimation qui tombe
+  pile n'est qu'une coïncidence, elle ne passe pas devant une mesure.
+
+Une maison vendue avec d'autres parcelles (une sur cinq à Mimizan) prend
+le terrain de la vente entière. Éprouvé sur 150 maisons connues de chaque
+sorte, terrain écrit tel que le cadastre le donne : la bonne parcelle sort
+**première** 92 % du temps pour une maison vendue depuis 2021, 83 % pour
+une maison qui a un DPE en base, mais 13 % seulement — dans les dix
+premières 53 % — pour une maison ni vendue ni diagnostiquée, où il ne
+reste que l'emprise. Avec un terrain arrondi (« environ 900 »), le
+classement devient une liste de candidates à vérifier sur la carte.
 
 ### Ce que fait le cadastre (F3)
 

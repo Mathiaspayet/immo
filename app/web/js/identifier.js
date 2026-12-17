@@ -15,7 +15,7 @@ import { ouvrirFiche } from "./fiche.js";
 import { auTermeDeLImport } from "./import.js";
 import { communeCourante, surCommunePrete } from "./parcours.js";
 import {
-  $, afficherErreur, dateFr, echapper, entierFr, etiquetteHtml, liensExternes,
+  $, afficherErreur, dateFr, echapper, entierFr, etiquetteHtml, euroFr, liensExternes,
   masquerErreur, mesure, nombreFr, precisFr,
 } from "./format.js";
 
@@ -42,6 +42,17 @@ function lireFormulaire() {
     }
     return nombre;
   };
+  // Sans DPE : la surface et le terrain, rien d'autre — les champs du DPE
+  // sont masqués, mais un chiffre saisi avant de cocher y resterait.
+  if ($("#i-sans-dpe").checked) {
+    return {
+      illisibles,
+      sans_dpe: true,
+      criteres: { surface: valeur("#i-surface"), terrain: valeur("#i-terrain") },
+      tolerances: { terrain: valeur("#i-tol-terrain") ?? undefined },
+      filtres: { code_insee: communeCourante()?.code_insee ?? "" },
+    };
+  }
   return {
     illisibles,
     criteres: {
@@ -86,9 +97,11 @@ function dessinerEntonnoir(reponse) {
     const marge = etape.tolerance_pct != null
       ? `${nombreFr.format(etape.tolerance_pct)} %`
       : nombreFr.format(etape.tolerance);
-    const vise = etape.tolerance
-      ? `${nombreFr.format(etape.attendu)} ${etape.unite} ± ${marge}`
-      : echapper(etape.attendu);
+    const vise = etape.tolerance_texte
+      ? `${nombreFr.format(etape.attendu)} ${etape.unite} ± ${echapper(etape.tolerance_texte)}`
+      : etape.tolerance
+        ? `${nombreFr.format(etape.attendu)} ${etape.unite} ± ${marge}`
+        : echapper(etape.attendu);
     // Un critère que la base renseigne peu ne prouve pas grand-chose.
     const rare = etape.renseignes < examines / 2;
     return `
@@ -164,6 +177,60 @@ function gabaritCandidat(bien, rang) {
   </article>`;
 }
 
+// D'où vient la surface habitable d'une parcelle, dit en clair.
+const ORIGINES_SURFACE = {
+  vente: "surface de la vente",
+  diagnostic: "surface du diagnostic présent sur la parcelle",
+  emprise: "estimée d'après l'emprise au sol — approximative",
+};
+
+function gabaritParcelle(parcelle, rang) {
+  const reference = `parcelle ${parcelle.section || ""} ${Number(parcelle.numero) || parcelle.numero || ""}`.trim();
+  const detail = Object.entries(parcelle.ecarts || {}).map(([critere, ecart]) => {
+    if (ecart === null) {
+      return `<span class="ecart ecart-absent">${echapper(NOMS_CRITERES[critere] || critere)} inconnu</span>`;
+    }
+    const classe = ecart <= 1 ? "ecart-bon" : ecart <= 3 ? "ecart-moyen" : "ecart-mauvais";
+    // Une surface estimée ajoute son incertitude à la moyenne : on le montre.
+    const incertitude = critere === "surface" && parcelle.incertitude_surface
+      ? ` +${nombreFr.format(parcelle.incertitude_surface)} estimée` : "";
+    return `<span class="ecart ${classe}">${echapper(NOMS_CRITERES[critere] || critere)} ${nombreFr.format(ecart)}×${incertitude}</span>`;
+  }).join("");
+  const vente = parcelle.vente
+    ? `<div><dt>vendue</dt><dd>${dateFr(parcelle.vente.date)}${parcelle.vente.prix
+        ? ` · ${euroFr.format(parcelle.vente.prix)}` : ""}</dd></div>`
+    : "";
+
+  return `
+  <article class="releve candidat">
+    <div class="releve-tete">
+      <span class="rang donnee">${rang}</span>
+      <span class="score donnee">écart moyen ${precisFr.format(parcelle.ecart_moyen)}</span>
+      <span>${echapper(reference)}</span>
+      ${parcelle.diagnostics ? `<span>${entierFr.format(parcelle.diagnostics)} diagnostic(s)</span>` : ""}
+    </div>
+    <h3 class="adresse">${echapper(parcelle.adresse || `Adresse inconnue — ${reference}`)}</h3>
+    <dl class="mesures">
+      ${mesure("terrain", parcelle.terrain_m2, "m²", entierFr)}
+      ${mesure("surface", parcelle.surface_m2, "m²", entierFr)}
+      ${mesure("emprise au sol", parcelle.emprise_batie_m2, "m²", entierFr)}
+      ${mesure("bâtiments", parcelle.nb_batiments, "", entierFr)}
+      ${vente}
+    </dl>
+    <p class="explication">
+      Surface&nbsp;: ${echapper(ORIGINES_SURFACE[parcelle.origine_surface] || "inconnue")}.
+      ${parcelle.origine_terrain === "vente"
+        ? "Terrain&nbsp;: celui de la vente, qui comptait plusieurs parcelles." : ""}
+    </p>
+    <div class="ecarts">${detail}</div>
+    <div class="liens">
+      <button type="button" class="bouton-lien" data-parcelle="${echapper(parcelle.parcelle_id)}">Fiche du lieu</button>
+      ${liensExternes(parcelle)}
+      <span class="reference donnee">${echapper(parcelle.parcelle_id)}</span>
+    </div>
+  </article>`;
+}
+
 function dessinerResultats(reponse) {
   const boite = $("#resultats-identification");
 
@@ -184,19 +251,31 @@ function dessinerResultats(reponse) {
     return;
   }
 
+  const parcelles = reponse.mode === "parcelles";
   boite.innerHTML =
     `<h2>Classement</h2>
      <p class="explication">
-       ${entierFr.format(reponse.classes)} logements classés par écart moyen,
-       exprimé en nombre de tolérances. Aucun n'a été éliminé : le bon candidat
-       peut se trouver sous un écart supérieur à 1 si l'annonce arrondit.
-       Un critère que la base ne renseigne pas pour un logement y compte
-       pour une tolérance : ni pour lui, ni contre lui.
+       ${parcelles
+         ? `${entierFr.format(reponse.classes)} parcelles classées par écart moyen,
+            exprimé en nombre de tolérances&nbsp;; le terrain compte double, et
+            une surface seulement estimée y ajoute une demi-tolérance.`
+         : `${entierFr.format(reponse.classes)} logements classés par écart moyen,
+            exprimé en nombre de tolérances.`}
+       Aucun n'a été éliminé : le bon candidat peut se trouver sous un écart
+       supérieur à 1 si l'annonce arrondit. Un critère que la base ne renseigne
+       pas y compte pour une tolérance : ni pour, ni contre.
      </p>` +
-    reponse.resultats.map((bien, index) => gabaritCandidat(bien, index + 1)).join("");
+    reponse.resultats.map((bien, index) => (parcelles
+      ? gabaritParcelle(bien, index + 1) : gabaritCandidat(bien, index + 1))).join("");
 
+  // Le retour de la fiche ramène ici, pas sur la carte.
   boite.querySelectorAll("[data-fiche]").forEach((bouton) => {
-    bouton.addEventListener("click", () => ouvrirFiche({ n_dpe: bouton.dataset.fiche }));
+    bouton.addEventListener("click",
+      () => ouvrirFiche({ n_dpe: bouton.dataset.fiche, retour: "identifier" }));
+  });
+  boite.querySelectorAll("[data-parcelle]").forEach((bouton) => {
+    bouton.addEventListener("click",
+      () => ouvrirFiche({ parcelle_id: bouton.dataset.parcelle, retour: "identifier" }));
   });
 }
 
@@ -217,9 +296,10 @@ async function chercher() {
   const renseignes = Object.values(corps.criteres)
     .filter((v) => v !== null && v !== "").length;
   if (renseignes === 0) {
-    afficherErreur("Aucun chiffre à comparer.",
-      "Renseignez au moins l'énergie primaire ou les émissions GES — " +
-      "les deux que toute annonce donne.");
+    afficherErreur("Aucun chiffre à comparer.", corps.sans_dpe
+      ? "Renseignez le terrain, la surface habitable, ou les deux."
+      : "Renseignez au moins l'énergie primaire ou les émissions GES — " +
+        "les deux que toute annonce donne.");
     return;
   }
 
@@ -240,7 +320,22 @@ async function chercher() {
   }
 }
 
+/** Montre les champs du mode choisi ; le classement affiché était celui de l'autre. */
+function basculerSansDpe() {
+  const sansDpe = $("#i-sans-dpe").checked;
+  document.querySelectorAll("#vue-identifier [data-avec-dpe]")
+    .forEach((element) => { element.hidden = sansDpe; });
+  document.querySelectorAll("#vue-identifier [data-sans-dpe]")
+    .forEach((element) => { element.hidden = !sansDpe; });
+  derniereRecherche = null;
+  $("#entonnoir").innerHTML = "";
+  $("#diagnostic-identification").innerHTML = "";
+  $("#resultats-identification").innerHTML = "";
+}
+
 export function initialiserIdentification() {
+  $("#i-sans-dpe").addEventListener("change", basculerSansDpe);
+
   // Une moisson qui aboutit pendant qu'on consulte le classement le rend
   // caduc : on le rejoue, mais seulement si une recherche a déjà eu lieu.
   auTermeDeLImport(() => { if (derniereRecherche) chercher(); });
@@ -251,6 +346,7 @@ export function initialiserIdentification() {
   });
   $("#i-effacer").addEventListener("click", () => {
     $("#formulaire-identification").reset();
+    basculerSansDpe();
     $("#entonnoir").innerHTML = "";
     $("#diagnostic-identification").innerHTML = "";
     $("#resultats-identification").innerHTML = "";

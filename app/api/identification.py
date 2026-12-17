@@ -22,7 +22,8 @@ def identifier(corps: dict = Body(...)):
     Corps attendu :
         {"criteres": {"surface": 144, "conso_ep": 216, ...},
          "tolerances": {"surface": 3},        (facultatif)
-         "filtres": {"commune": "Mimizan"}}   (facultatif)
+         "filtres": {"commune": "Mimizan"},   (facultatif)
+         "sans_dpe": true}                    (facultatif : classe les parcelles)
 
     Renvoie l'entonnoir, le classement complet et le diagnostic. Aucun
     logement n'est ecarte : c'est tout l'interet (CDC F2).
@@ -34,8 +35,14 @@ def identifier(corps: dict = Body(...)):
     except (TypeError, ValueError):
         raise HTTPException(status_code=400,
                             detail="Nombre de résultats : un entier de 1 à 500.") from None
+    # Sans DPE, l'annonce ne laisse que la surface et le terrain : on classe
+    # les parcelles de la commune, et non plus ses diagnostics.
+    sans_dpe = corps.get("sans_dpe", False)
+    if not isinstance(sans_dpe, bool):
+        raise HTTPException(status_code=400, detail="sans_dpe : vrai ou faux attendu.")
+    chercher = identification.identifier_sans_dpe if sans_dpe else identification.identifier
     try:
-        return identification.identifier(
+        return chercher(
             criteres=corps.get("criteres") or {},
             tolerances=corps.get("tolerances"),
             filtres=corps.get("filtres"),
